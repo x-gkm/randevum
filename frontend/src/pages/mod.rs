@@ -1,0 +1,11 @@
+pub mod account;
+pub mod appointment_form;
+pub mod appointment_table;
+pub mod appointments;
+pub mod dashboard;
+pub mod doctors;
+pub mod login;
+pub mod patient_detail;
+pub mod patient_form;
+pub mod patients;
+pub mod users;

@@ -1,0 +1,17 @@
+[package]
+name = "randevum-shared"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# Enabled by the backend only: derives sqlx traits so the same types map straight to rows.
+sqlx = ["dep:sqlx"]
+
+[dependencies]
+chrono.workspace = true
+serde.workspace = true
+sqlx = { workspace = true, optional = true, features = ["postgres", "derive", "chrono"] }
+
+[dev-dependencies]
+serde_json.workspace = true

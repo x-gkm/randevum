@@ -1,0 +1,10 @@
+[build]
+target = "index.html"
+dist = "dist"
+
+[serve]
+port = 8080
+
+# During `trunk serve`, forward API calls to the backend (BIND_ADDR default).
+[[proxy]]
+backend = "http://127.0.0.1:3000/api/"

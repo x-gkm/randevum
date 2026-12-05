@@ -1,0 +1,17 @@
+[package]
+name = "randevum-frontend"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+randevum-shared.workspace = true
+chrono = { workspace = true, features = ["wasmbind"] }
+gloo-net = { version = "0.8", default-features = false, features = ["http", "json"] }
+js-sys = "0.3"
+serde.workspace = true
+serde_json.workspace = true
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["HtmlInputElement", "HtmlSelectElement", "HtmlTextAreaElement", "Window"] }
+yew = { version = "0.23", features = ["csr"] }
+yew-router = "0.20"
