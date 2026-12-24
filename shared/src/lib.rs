@@ -24,30 +24,38 @@ pub const MIN_PASSWORD_LEN: usize = 8;
 	sqlx(type_name = "user_role", rename_all = "snake_case")
 )]
 pub enum Role {
-	Admin,
-	Staff,
+    Admin,
+    Doctor,
+    Nurse,
+    Receptionist,
+    Accountant,
+    Patient,
 }
 
 impl Role {
-	pub const ALL: [Role; 2] = [Role::Admin, Role::Staff];
-
-	pub fn as_str(self) -> &'static str {
-		match self {
-			Role::Admin => "admin",
-			Role::Staff => "staff",
-		}
-	}
-
-	pub fn label(self) -> &'static str {
-		match self {
-			Role::Admin => "Administrator",
-			Role::Staff => "Staff",
-		}
-	}
-
-	pub fn parse(s: &str) -> Option<Self> {
-		Self::ALL.into_iter().find(|r| r.as_str() == s)
-	}
+    pub const ALL: [Role; 6] = [Role::Admin, Role::Doctor, Role::Nurse, Role::Receptionist, Role::Accountant, Role::Patient];
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Role::Admin => "admin",
+            Role::Doctor => "doctor",
+            Role::Nurse => "nurse",
+            Role::Receptionist => "receptionist",
+            Role::Accountant => "accountant",
+            Role::Patient => "patient",
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Role::Admin => "Administrator",
+            Role::Doctor => "Doctor",
+            Role::Nurse => "Nurse",
+            Role::Receptionist => "Receptionist",
+            Role::Accountant => "Accountant",
+            Role::Patient => "Patient",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Self> { Self::ALL.into_iter().find(|r| r.as_str() == s) }
+    pub fn front_desk(self) -> bool { matches!(self, Self::Admin | Self::Receptionist) }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -469,7 +477,7 @@ mod tests {
 			username: "dr.ali".into(),
 			full_name: "Ali".into(),
 			password: "longenough".into(),
-			role: Role::Staff,
+			role: Role::Receptionist,
 		};
 		assert!(u.validate().is_ok());
 		assert!(

@@ -4,7 +4,7 @@ use warp::Filter;
 use warp::filters::BoxedFilter;
 
 use super::{ApiResult, created, json_body, no_content, ok, validate};
-use crate::auth::{AuthUser, with_auth};
+use crate::auth::{AuthUser, with_front_desk};
 use crate::error::AppError;
 use crate::state::{AppState, with_state};
 
@@ -12,35 +12,35 @@ pub fn routes(state: AppState) -> BoxedFilter<(ApiResult,)> {
 	let list = warp::path!("api" / "appointments")
 		.and(warp::get())
 		.and(warp::query::<AppointmentQuery>())
-		.and(with_auth(state.clone()))
+		.and(with_front_desk(state.clone()))
 		.and(with_state(state.clone()))
 		.then(list);
 	let get = warp::path!("api" / "appointments" / i64)
 		.and(warp::get())
-		.and(with_auth(state.clone()))
+		.and(with_front_desk(state.clone()))
 		.and(with_state(state.clone()))
 		.then(get);
 	let create = warp::path!("api" / "appointments")
 		.and(warp::post())
 		.and(json_body())
-		.and(with_auth(state.clone()))
+		.and(with_front_desk(state.clone()))
 		.and(with_state(state.clone()))
 		.then(create);
 	let update = warp::path!("api" / "appointments" / i64)
 		.and(warp::put())
 		.and(json_body())
-		.and(with_auth(state.clone()))
+		.and(with_front_desk(state.clone()))
 		.and(with_state(state.clone()))
 		.then(update);
 	let set_status = warp::path!("api" / "appointments" / i64 / "status")
 		.and(warp::put())
 		.and(json_body())
-		.and(with_auth(state.clone()))
+		.and(with_front_desk(state.clone()))
 		.and(with_state(state.clone()))
 		.then(set_status);
 	let delete = warp::path!("api" / "appointments" / i64)
 		.and(warp::delete())
-		.and(with_auth(state.clone()))
+		.and(with_front_desk(state.clone()))
 		.and(with_state(state))
 		.then(delete);
 	list.or(get)

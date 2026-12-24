@@ -1,118 +1,246 @@
-# Randevum
+# Randevum — Clinic Management System (v2)
 
-Clinic management: patients, doctors, appointments and staff accounts.
+Educational extension of the supplied Randevum source. Original Rust/Warp API,
+Yew/WebAssembly frontend, SQLx/PostgreSQL database, Cargo workspace and Nix flake
+are preserved. The original source declares MIT in Cargo.toml; retain original
+attribution and verify redistribution rights and course rules before submitting.
+This is a local academic demonstration, not a validated clinical system. Use
+fictional data only; do not use it for clinical decisions or store real health data.
 
-- **backend/** — Rust HTTP API on [warp](https://github.com/seanmonstar/warp), PostgreSQL via sqlx.
-- **frontend/** — Rust/WebAssembly single-page app on [Yew](https://yew.rs), built with [Trunk](https://trunkrs.dev).
-- **shared/** — request/response types used by both sides, so the JSON shape cannot drift.
+## Windows 11 + WSL Ubuntu installation (Turkish)
 
-## Features
+### 1. Windows tarafı
+PowerShell'i yönetici olarak aç ve henüz WSL yoksa şunu çalıştır:
 
-- Sign-in with Argon2id-hashed passwords. Sessions live in an `HttpOnly`, `SameSite=Strict`
-  cookie that page scripts cannot read; only a hash of each token is stored server-side.
-- Repeated failed logins are throttled (5 per account and 20 per client IP per 15 minutes; `429`
-  with `Retry-After`), and state-changing requests must carry `X-Requested-With` as CSRF defence.
-- Two roles: **admin** (manages users and doctors, can delete patients) and **staff** (everything else).
-- Patients: register, edit, search by name / national ID / phone, view appointment history.
-- Doctors: add, edit, deactivate (inactive doctors keep their history but take no new bookings).
-- Appointments: day view with doctor filter, book / edit / cancel / complete / no-show.
-  Double-booking a doctor is blocked by a PostgreSQL exclusion constraint, so concurrent
-  bookings cannot race past it. Cancelled and no-show slots can be rebooked.
-- Today dashboard with counts and the day's schedule.
-
-## Running in development
-
-Enter the dev shell (`nix develop`; see the note on the flake below), which provides Rust (with the wasm target), Postgres,
-sqlx-cli and Trunk, and sets `DATABASE_URL`.
-
-```sh
-# 1. Database (Postgres on :5433, data in ./data)
-backend-services up          # or `backend-services up -D` to run it in the background
-
-# 2. API on http://127.0.0.1:3000 (runs migrations on start)
-RANDEVUM_ADMIN_PASSWORD=change-me-now cargo run
-
-# 3. Frontend with live reload on http://127.0.0.1:8080 (proxies /api to :3000)
-cd frontend && trunk serve
+```powershell
+wsl --install -d Ubuntu
 ```
 
-On first start, if there are no users, the server creates the account `admin` with the password
-from `RANDEVUM_ADMIN_PASSWORD`, or generates one and prints it in the log.
+Gerekirse yeniden başlat. Ubuntu uygulamasını aç ve kullanıcı hesabını tamamla.
+PowerShell'de `wsl -l -v` ile Ubuntu'nun WSL 2 olduğunu kontrol et.
 
-## Production-style run
+### 2. Ubuntu tarafı
+Ubuntu terminalinde (PowerShell değil):
 
-```sh
-(cd frontend && trunk build --release)   # writes frontend/dist
-cargo build --release
-DATABASE_URL=postgres://… ./target/release/randevum
+```bash
+sudo apt update
+sudo apt install -y nix-bin git unzip curl
+mkdir -p ~/.config/nix
+nano ~/.config/nix/nix.conf
 ```
 
-The server serves `frontend/dist` itself, with client-side routes falling back to `index.html`.
+Dosyada aşağıdaki satır yoksa ekle. Ctrl+O, Enter, Ctrl+X ile kaydet.
 
-### Configuration
+```ini
+experimental-features = nix-command flakes
+```
 
-| Variable                  | Default          | Notes                                                    |
-| ------------------------- | ---------------- | -------------------------------------------------------- |
-| `DATABASE_URL`            | —                | Required.                                                |
-| `BIND_ADDR`               | `127.0.0.1:3000` |                                                          |
-| `FRONTEND_DIST`           | `frontend/dist`  | API-only if it has no `index.html`.                      |
-| `SESSION_TTL_HOURS`       | `12`             |                                                          |
-| `RANDEVUM_ADMIN_PASSWORD` | random           | Only used when the users table is empty.                 |
-| `COOKIE_SECURE`           | `true`           | Marks the session cookie `Secure`. Browsers accept that on `localhost`; turn off only for plain-HTTP deployments on other hosts. |
-| `BEHIND_PROXY`            | `false`          | Take the client IP for login throttling from the last `X-Forwarded-For` entry. Enable only behind a reverse proxy that sets it. |
-| `RUST_LOG`                | `randevum=info,warp=info` |                                                 |
-| `TZ`                      | system           | Determines "today" on the server; see below.             |
+```bash
+sudo systemctl enable --now nix-daemon.socket
+nix --version
+```
 
-The migration needs `CREATE EXTENSION btree_gist` (superuser, or pre-created by a DBA).
+Systemd kapalıysa Ubuntu'da `sudo nano /etc/wsl.conf` aç ve mevcut
+ayarları koruyarak `[boot]` bölümüne `systemd=true` ekle.
+Windows PowerShell'de `wsl --shutdown` çalıştır, Ubuntu'yu yeniden aç,
+daemon komutunu yeniden çalıştır. Nix önceden kuruluysa tekrar kurma.
 
-### Time zone
+### 3. ZIP'i çıkar ve proje klasörünü aç
+ZIP'in Windows Downloads dizininde bulunduğu ve Windows kullanıcı klasörünün
+User olduğu varsayımıyla Ubuntu'da:
 
-Appointment times are stored as clinic-local wall-clock times (`TIMESTAMP`). Run the server
-in the clinic's time zone so the dashboard's "today" matches the front desk's.
+```bash
+cd ~
+unzip /mnt/c/Users/User/Downloads/randevum-clinic-v2.zip
+cd ~/randevum-clinic-v2
+git init
+git add .
+nix develop
+```
 
-## API
+Dosyan farklı bir klasördeyse yolu değiştir. Aynı isimde klasör varsa
+üzerine yazmak yerine yedekle. İlk `nix develop` internet bağlantısı gerektirir;
+Rust nightly, WASM hedefi, PostgreSQL, Trunk ve diğer araçlar sağlanır.
+`git add .` Nix flake'in yeni dosyaları görebilmesi içindir; GitHub'a yüklemez.
+VS Code'da Microsoft WSL eklentisi kuruluysa başka bir Ubuntu terminalinde:
 
-All endpoints are under `/api` and take and return JSON. Login sets the `randevum_session` cookie,
-which every other endpoint requires. Requests other than GET/HEAD must send an
-`X-Requested-With` header (any value). Errors are `{"error": "message"}` with a matching status code.
+```bash
+cd ~/randevum-clinic-v2
+code .
+```
 
-| Method | Path                            | Who   |
-| ------ | ------------------------------- | ----- |
-| POST   | `/auth/login`                   | anyone |
-| POST   | `/auth/logout`                  | user  |
-| GET    | `/auth/me`                      | user  |
-| POST   | `/auth/password`                | user  |
-| GET    | `/dashboard`                    | user  |
-| GET    | `/patients?q=`                  | user  |
-| POST   | `/patients`                     | user  |
-| GET/PUT | `/patients/{id}`               | user  |
-| DELETE | `/patients/{id}`                | admin |
-| GET    | `/doctors`                      | user  |
-| POST   | `/doctors`                      | admin |
-| PUT/DELETE | `/doctors/{id}`             | admin |
-| GET    | `/appointments?date=&doctor_id=&patient_id=` | user |
-| POST   | `/appointments`                 | user  |
-| GET/PUT/DELETE | `/appointments/{id}`    | user  |
-| PUT    | `/appointments/{id}/status`     | user  |
-| GET/POST | `/users`                      | admin |
-| DELETE | `/users/{id}`                   | admin |
+### 4. Üç terminal aç
+Tüm terminaller Ubuntu/WSL ortamında olmalı. Her biri açık kalmalı.
 
-## Checks
+**Terminal 1: PostgreSQL (5433)**
 
-```sh
-# Unit tests plus integration tests that run the real routes against PostgreSQL.
-# Needs the database running; each test gets its own throwaway database.
+```bash
+cd ~/randevum-clinic-v2
+nix develop
+backend-services up
+```
+
+PostgreSQL başlatılana kadar bekle. Veri dizini proje altındaki data/ klasörüdür.
+
+**Terminal 2: Rust API (3000)**
+
+```bash
+cd ~/randevum-clinic-v2
+nix develop
+read -rsp 'Yeni yerel admin parolası: ' RANDEVUM_ADMIN_PASSWORD; echo
+export RANDEVUM_ADMIN_PASSWORD
+TZ=Europe/Istanbul cargo run
+```
+
+En az 8 karakterli, benzersiz yerel parola kullan. İlk açılışta SQLx
+migration'ları otomatik uygular ve boş kullanıcı tablosuna admin ekler.
+İlk kez hesap oluşturulduktan sonra parola ortam değişkeni mevcut parolayı
+değiştirmez. Terminalde `listening on http://127.0.0.1:3000` mesajını bekle.
+Bu sırada derleme uzun sürebilir.
+
+**Terminal 3: Yew frontend (8080)**
+
+```bash
+cd ~/randevum-clinic-v2
+nix develop
+cd frontend
+trunk serve
+```
+
+Windows Chrome/Edge'de http://localhost:8080 adresine git.
+Kullanıcı adı admin, parola Terminal 2'de belirlediğin paroladır.
+Backend yalnızca yerel loopback adresine bağlıdır. Secure cookie localhost'ta
+çalışmalıdır; sadece yerel HTTP testinde gerekiyorsa backend'i
+`COOKIE_SECURE=false TZ=Europe/Istanbul cargo run` ile başlat. Bu ayarı uzak
+veya gerçek ortamda kullanma.
+
+### 5. Örnek veri ve altı rolü dene (yalnızca kurmaca veri)
+
+1. Admin olarak **Users** sayfasında Doctor, Nurse, Receptionist, Accountant,
+   Patient rollerinde ayrı hesaplar oluştur; her hesap için kendi test parolanı kullan.
+2. **Doctors** sayfasında örnek doktor profili, **Patients** sayfasında örnek hasta
+   profili oluştur.
+3. **Departments** sayfasında bölüm oluştur ve ID'sini not et.
+4. **Account links** sayfasında doktor/hasta profil ID'lerini doğru kullanıcı
+   hesabı ID'leriyle eşleştir. Doktoru bölüm ID'si ile bağla. Account ID ile
+   profile ID farklıdır. Yanlış kişiye hesap bağlama; link bir kez yapılır.
+5. **Appointments** sayfasında örnek randevu oluştur; **Nurse assignments**
+   sayfasında randevu ID'sine hemşire hesabını ata.
+6. Doktor olarak giriş yap: My appointments > appointment ID; Medical records
+   ekranına kurmaca kayıt ekle. Prescriptions ekranında medical record ID ile
+   taslak oluştur, çıkan prescription ID ile kurmaca bir test öğesi ekle ve
+   aynı ID ile Publish yap. Gerçek ilaç/dosaj kullanma.
+7. Hemşire olarak giriş yap: Assigned appointments ve Nursing records üzerinden
+   sadece görevlendirildiğin randevuya kurmaca bakım notu ekle.
+8. Receptionist olarak hasta ve randevu işlemlerini dene. Users'a erişemez.
+9. Accountant olarak Billing appointments ekranından randevu ID'sini al,
+   Payments ekranında örnek ödeme kaydet ve sırasıyla paid/refunded durumlarını dene.
+   Gerçek para transferi yapılmaz.
+10. Patient olarak giriş yap: My appointments, Doctor directory, yayımlanmış
+    My prescriptions ve My payments sayfalarını kontrol et. Kendi adına
+    gelecek tarihli randevu oluşturabilir/iptal edebilir.
+11. Başka bir doktor/hasta hesabıyla giriş yap; önceki hesabın kayıtları
+    görünmemelidir. Yetkisiz URL ve API istekleri de engellenmelidir.
+
+### 6. PostgreSQL ve testler
+
+Dördüncü terminalde:
+
+```bash
+cd ~/randevum-clinic-v2
+nix develop
+psql "$DATABASE_URL"
+```
+
+```sql
+\dt
+SELECT unnest(enum_range(NULL::user_role));
+SELECT count(*) FROM information_schema.tables
+WHERE table_schema='public' AND table_type='BASE TABLE'
+AND table_name <> '_sqlx_migrations';
+\q
+```
+
+Beklenen: altı rol ve 10 uygulama tablosu. SQLx'in kendi migration takip tablosu
+ayrıca bulunur ve sayıya dahil edilmez.
+
+PostgreSQL açıkken proje kökünden:
+
+```bash
+cargo check --workspace
 cargo test --workspace --exclude randevum-frontend
-
-cargo clippy -p randevum-frontend --target wasm32-unknown-unknown
-
-# Browser smoke test against a running server (re-runnable on the same database)
-E2E_PASSWORD=… nix develop .#e2e -c python e2e/smoke.py
+cargo check -p randevum-frontend --target wasm32-unknown-unknown
+(cd frontend && trunk build)
+python3 scripts/check_structure.py
 ```
 
-## Note on the flake
+Cargo testleri geçici test veritabanları oluşturur; DATABASE_URL kullanıcısının
+veritabanı oluşturma yetkisi olmalıdır. Testler gerçek PostgreSQL gerektirir.
+Test komutları gerçek klinik verisine karşı çalıştırılmamalıdır.
 
-Nix only sees files that git tracks. Until the project files are added to git, the flake has
-to be loaded as `path:.` (for example `nix develop path:.`), and that copies the *whole* folder,
-including `target/` and `data/`, into the Nix store on every evaluation. After `git add`, plain
-`nix develop` works and copies only tracked files.
+### 7. Eski sürümden geçiş ve yeniden başlatma
+Bu ZIP yeni bir klasörde temiz kurulum için hazırlanmıştır. Eski klasörün
+data/ dizini ZIP'e dahil değildir. Eski veritabanını korumak istiyorsan önce
+yedek al; yeni iki migration'ı ve tüm güncellenmiş kaynak dosyalarını eski
+proje dizinine uygula (çalışan servisleri durdur). İlk migration değiştirilmedi.
+Eski staff rolü otomatik olarak receptionist olur. Eski kullanıcı parolaları
+değişmez. Veritabanını silme. Aktarım bu ortamda test edilmedi.
+
+Bilgisayar yeniden başlatılınca 4. adımdaki üç terminali tekrar başlat;
+kurulum komutlarını tekrar çalıştırmana gerek yok.
+
+## Database and security design
+
+| Table | Main relation |
+|---|---|
+| users | user accounts, six enum roles |
+| sessions | users 1:N |
+| departments | department 1:N doctors |
+| doctors | optional unique user ownership, department FK |
+| patients | optional unique user ownership |
+| appointments | patient FK, doctor FK, optional nurse account FK |
+| medical_records | appointment 1:0..1 |
+| prescriptions | medical record 1:N |
+| prescription_items | prescription 1:N |
+| payments | appointment 1:N |
+
+Original appointment overlap constraint, password hashing, session cookies,
+login throttling and CSRF header check are preserved. Appointment patient/doctor
+ownership is immutable; cancel and rebook instead of reassigning an existing
+appointment. The application uses exact role checks and SQL predicates keyed
+to the authenticated user's ID, not browser-supplied owner IDs. Doctors and
+patients require an admin-created profile/account link; unlinked users see
+no own records. Nurses must be explicitly assigned to appointments.
+
+| Role | Access |
+|---|---|
+| Admin | front-desk features, users, doctors, departments, account links, nursing assignment, billing |
+| Receptionist | registration, scheduling, doctor list, department list, nurse assignment |
+| Doctor | own schedule, complete own appointments, own medical records and prescriptions |
+| Nurse | assigned schedule, limited assigned medical record view and nursing notes |
+| Accountant | billing appointment IDs/times and payments, no clinical notes |
+| Patient | own schedule, booking/cancellation, published own prescriptions, own payment records |
+
+All original front-desk endpoints are restricted to Admin/Receptionist;
+admin-only writes remain admin-only. New routes follow /api/clinic/{module}.
+GET modules: departments, links, assignments, schedule, directory, records,
+prescriptions, billing-appointments, payments (each role-restricted).
+POST actions: departments, department-link, doctor-link, patient-link,
+assignments, records, prescriptions, prescription-items, publish, book, cancel,
+complete, payments, payment-status. POST bodies are JSON string-key/string-value
+objects; unknown actions/unauthorized roles are denied. Ownership failures
+return 404; roles without access return 403. Published prescriptions are
+read-only, with at least one item required. Payments are bookkeeping records,
+not actual payment processing.
+
+## Verification and limitations
+
+See TEST_STATUS.md for the exact checks run and remaining verification.
+The project extends the supplied source; runtime and compiler validation are
+required before claiming that all features work. The new forms use record IDs
+from their respective tables to keep this student demo simple.
+No real payment gateway, legal/health compliance certification, audit trail,
+production deployment, billing totals, or clinical validation is implemented.
+The admin cannot edit clinical records. Existing front-desk notes are intended
+for administrative purposes only. Account ownership links are one-time;
+correct a mistaken link through a reviewed database maintenance procedure.

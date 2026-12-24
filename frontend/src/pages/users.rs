@@ -20,7 +20,7 @@ impl Default for Form {
 			username: String::new(),
 			full_name: String::new(),
 			password: String::new(),
-			role: Role::Staff.as_str().into(),
+			role: Role::Receptionist.as_str().into(),
 		}
 	}
 }
@@ -48,7 +48,7 @@ pub fn Users() -> Html {
 				username: form.username.trim().to_owned(),
 				full_name: form.full_name.trim().to_owned(),
 				password: form.password.clone(),
-				role: Role::parse(&form.role).unwrap_or(Role::Staff),
+				role: Role::parse(&form.role).unwrap_or(Role::Receptionist),
 			};
 			if let Err(message) = input.validate() {
 				return error.set(Some(message));

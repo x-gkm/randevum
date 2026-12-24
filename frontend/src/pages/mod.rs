@@ -9,3 +9,4 @@ pub mod patient_detail;
 pub mod patient_form;
 pub mod patients;
 pub mod users;
+pub mod clinic;

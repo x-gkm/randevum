@@ -94,6 +94,14 @@ pub fn with_admin(
 	})
 }
 
+/// Legacy clinic operations are limited to front-desk roles.
+pub fn with_front_desk(state: AppState) -> impl Filter<Extract = (AuthUser,), Error = Rejection> + Clone {
+    with_auth(state).and_then(|auth: AuthUser| async move {
+        if auth.user.role.front_desk() { Ok(auth) }
+        else { Err(warp::reject::custom(AppError::Forbidden)) }
+    })
+}
+
 async fn authenticate(db: &PgPool, token: Option<String>) -> Result<AuthUser, AppError> {
 	let token = token
 		.as_deref()

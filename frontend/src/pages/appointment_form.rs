@@ -253,12 +253,18 @@ pub fn AppointmentForm(props: &AppointmentFormProps) -> Html {
 			<PageHeader title={if props.id.is_some() { "Edit appointment" } else { "Book appointment" }} />
 			<form class="card form" {onsubmit}>
 				<Alert message={(*error).clone()} />
+                if props.id.is_some() {
+                    <p><strong>{"Patient: "}</strong>{form.patient.as_ref().map(|(_, name)| name.clone()).unwrap_or_default()}</p>
+                    <p><strong>{"Doctor: "}</strong>{doctor_options.iter().find(|(id,_)| id == &form.doctor_id).map(|(_,name)| name.clone()).unwrap_or_default()}</p>
+                    <p class="muted">{"Cancel and rebook if the patient or doctor must change."}</p>
+                } else {
 				<PatientPicker selected={form.patient.clone()} onselect={on_patient} />
 				{ view_fetch(&doctors, |_| html! {
 					<Select label="Doctor" required=true value={form.doctor_id.clone()} options={doctor_options.clone()}
 						placeholder={Some(AttrValue::Static("Choose a doctor…"))}
 						onchange={setter(&form, |f, v| f.doctor_id = v)} />
 				}) }
+                }
 				<div class="grid-3">
 					<Input label="Date" kind="date" required=true value={form.date.clone()}
 						oninput={setter(&form, |f, v| f.date = v)} />

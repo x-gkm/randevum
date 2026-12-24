@@ -31,6 +31,8 @@ pub enum Route {
 	Doctors,
 	#[at("/users")]
 	Users,
+	#[at("/clinic/:module")]
+    Clinic { module: String },
 	#[at("/account")]
 	Account,
 	#[not_found]
@@ -85,7 +87,18 @@ fn Guard(props: &GuardProps) -> Html {
 		};
 	};
 
-	let page = match props.route.clone() {
+	let front_desk = current.user.role.front_desk();
+    let page = match props.route.clone() {
+        Route::Clinic { module } => {
+            if pages::clinic::modules(current.user.role).iter().any(|(m,_)| *m == module.as_str()) {
+                html! { <pages::clinic::Clinic key={module.clone()} module={module.clone()} /> }
+            } else { html! { <div class="alert error">{"Access denied"}</div> } }
+        }
+        Route::Dashboard if !front_desk => html! { <pages::clinic::RoleDashboard /> },
+        Route::Appointments | Route::NewAppointment | Route::EditAppointment { .. } |
+        Route::Patients | Route::NewPatient | Route::PatientDetail { .. } |
+        Route::EditPatient { .. } | Route::Doctors if !front_desk =>
+            html! { <div class="alert error">{"Access denied"}</div> },
 		Route::Login => return html! { <Redirect<Route> to={Route::Dashboard} /> },
 		Route::Dashboard => html! { <pages::dashboard::Dashboard /> },
 		Route::Appointments => html! { <pages::appointments::Appointments /> },
@@ -144,7 +157,7 @@ fn Layout(props: &LayoutProps) -> Html {
 
 	let section = section_of(&props.route);
 	let link = |route: Route, label: &'static str| {
-		let active = section_of(&route) == section;
+		let active = if matches!(&route, Route::Clinic { .. }) { route == props.route } else { section_of(&route) == section };
 		html! {
 			<Link<Route> to={route} classes={classes!("nav-link", active.then_some("active"))}>
 				{ label }
@@ -160,10 +173,13 @@ fn Layout(props: &LayoutProps) -> Html {
 					<span>{ "Randevum" }</span>
 				</div>
 				<nav>
-					{ link(Route::Dashboard, "Today") }
+					{ link(Route::Dashboard, "Dashboard") }
+                    if current.user.role.front_desk() {
 					{ link(Route::Appointments, "Appointments") }
 					{ link(Route::Patients, "Patients") }
 					{ link(Route::Doctors, "Doctors") }
+                    }
+                    {for pages::clinic::modules(current.user.role).iter().map(|(module,label)| link(Route::Clinic{module:(*module).into()},*label))}
 					if current.is_admin() { { link(Route::Users, "Users") } }
 				</nav>
 				<div class="sidebar-footer">
@@ -191,5 +207,6 @@ fn section_of(route: &Route) -> u8 {
 		Route::Doctors => 3,
 		Route::Users => 4,
 		Route::Account => 5,
+        Route::Clinic { .. } => 6,
 	}
 }

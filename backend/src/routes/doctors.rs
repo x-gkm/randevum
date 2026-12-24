@@ -3,14 +3,14 @@ use warp::Filter;
 use warp::filters::BoxedFilter;
 
 use super::{ApiResult, created, json_body, no_content, ok, validate};
-use crate::auth::{AuthUser, with_admin, with_auth};
+use crate::auth::{AuthUser, with_admin, with_front_desk};
 use crate::error::AppError;
 use crate::state::{AppState, with_state};
 
 pub fn routes(state: AppState) -> BoxedFilter<(ApiResult,)> {
 	let list = warp::path!("api" / "doctors")
 		.and(warp::get())
-		.and(with_auth(state.clone()))
+		.and(with_front_desk(state.clone()))
 		.and(with_state(state.clone()))
 		.then(list);
 	let create = warp::path!("api" / "doctors")

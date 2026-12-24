@@ -2,6 +2,7 @@
 //! filters, and [`api`] stitches them together under `/api`.
 
 mod appointments;
+mod clinic;
 mod auth;
 mod dashboard;
 mod doctors;
@@ -35,7 +36,9 @@ pub fn api(state: AppState) -> BoxedFilter<(Response,)> {
 		.unify()
 		.or(appointments::routes(state.clone()))
 		.unify()
-		.or(dashboard::routes(state))
+		.or(clinic::routes(state.clone()))
+        .unify()
+        .or(dashboard::routes(state))
 		.unify();
 	crate::auth::require_csrf_header()
 		.and(routes)

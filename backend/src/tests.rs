@@ -403,7 +403,7 @@ async fn staff_cannot_use_admin_endpoints(db: PgPool) {
 		&t,
 		"/api/users",
 		json!({
-			"username": "reception", "full_name": "Front Desk", "password": "password1", "role": "staff"
+			"username": "reception", "full_name": "Front Desk", "password": "password1", "role": "receptionist"
 		}),
 	)
 	.await;
@@ -524,4 +524,98 @@ async fn changing_password_signs_out_other_sessions(db: PgPool) {
 		app.login("admin", "new-password").await.status,
 		StatusCode::OK
 	);
+}
+
+/// Covers role isolation, record ownership, nurse assignment, release and billing.
+#[sqlx::test]
+async fn clinic_role_and_record_isolation(db: PgPool) {
+    let app=TestApp::new(db).await;
+    let admin=app.admin().await;
+    let mut tokens=std::collections::BTreeMap::new();
+    let mut accounts=std::collections::BTreeMap::new();
+    for (username,role) in [
+        ("doctor1","doctor"),("doctor2","doctor"),("nurse1","nurse"),
+        ("receiver","receptionist"),("cashier","accountant"),
+        ("patient1","patient"),("patient2","patient")
+    ] {
+        let id=app.create(&admin,"/api/users",json!({"username":username,"full_name":username,"password":"demo-password","role":role})).await;
+        let login=app.login(username,"demo-password").await;
+        assert_eq!(login.status,StatusCode::OK);
+        accounts.insert(username,id);
+        tokens.insert(username,login.session_token());
+    }
+    let token=|name:&str|Some(tokens.get(name).unwrap().as_str());
+    let d1=app.create(&admin,"/api/doctors",json!({"full_name":"Doctor A","specialty":"","active":true})).await;
+    let d2=app.create(&admin,"/api/doctors",json!({"full_name":"Doctor B","specialty":"","active":true})).await;
+    let p1=app.create(&admin,"/api/patients",json!({"first_name":"Patient","last_name":"One"})).await;
+    let p2=app.create(&admin,"/api/patients",json!({"first_name":"Patient","last_name":"Two"})).await;
+    for (module,profile,account) in [("doctor-link",d1,"doctor1"),("doctor-link",d2,"doctor2"),("patient-link",p1,"patient1"),("patient-link",p2,"patient2")] {
+        let resp=app.call("POST",&format!("/api/clinic/{module}"),Some(&admin),Some(json!({"profile_id":profile.to_string(),"user_id":accounts[account].to_string()}))).await;
+        assert_eq!(resp.status,StatusCode::OK,"{}",resp.body);
+    }
+    let a1=app.create(&admin,"/api/appointments",appointment(p1,d1,"09:00","09:30")).await;
+    let a2=app.create(&admin,"/api/appointments",appointment(p2,d2,"09:00","09:30")).await;
+    let response=app.call("POST","/api/clinic/assignments",token("receiver"),Some(json!({"appointment_id":a1.to_string(),"nurse_user_id":accounts["nurse1"].to_string()}))).await;
+    assert_eq!(response.status,StatusCode::OK);
+
+    for (name,expected) in [("doctor1",a1),("doctor2",a2),("nurse1",a1),("patient1",a1),("patient2",a2)] {
+        let res=app.call("GET","/api/clinic/schedule",token(name),None).await;
+        assert_eq!(res.status,StatusCode::OK);
+        let rows=res.body.as_array().unwrap();
+        assert_eq!(rows.len(),1);
+        assert_eq!(rows[0]["id"],json!(expected));
+        for path in ["/api/patients","/api/appointments","/api/dashboard","/api/users"] {
+            assert_eq!(app.call("GET",path,token(name),None).await.status,StatusCode::FORBIDDEN,"{name} {path}");
+        }
+    }
+    assert_eq!(app.call("GET","/api/clinic/schedule",None,None).await.status,StatusCode::UNAUTHORIZED);
+    assert_eq!(app.call("POST","/api/clinic/cancel",token("patient1"),Some(json!({"appointment_id":a2.to_string()}))).await.status,StatusCode::NOT_FOUND);
+    assert_eq!(app.call("POST","/api/clinic/complete",token("doctor2"),Some(json!({"appointment_id":a1.to_string()}))).await.status,StatusCode::NOT_FOUND);
+    let future=(chrono::Local::now().date_naive()+chrono::Duration::days(3)).format("%Y-%m-%d").to_string();
+    let booked=app.call("POST","/api/clinic/book",token("patient1"),Some(json!({
+        "doctor_id":d1.to_string(),"starts_at":format!("{future}T14:00"),"ends_at":format!("{future}T14:30")
+    }))).await;
+    assert_eq!(booked.status,StatusCode::OK,"{}",booked.body);
+    let schedule=app.call("GET","/api/clinic/schedule",token("patient1"),None).await.body;
+    let booking=schedule.as_array().unwrap().iter().find(|row|row["id"]!=json!(a1)).unwrap()["id"].as_i64().unwrap();
+    assert_eq!(app.call("POST","/api/clinic/cancel",token("patient1"),Some(json!({"appointment_id":booking.to_string()}))).await.status,StatusCode::OK);
+    let record=json!({"appointment_id":a1.to_string(),"diagnosis":"Synthetic test entry","symptoms":"","treatment":""});
+    assert_eq!(app.call("POST","/api/clinic/records",token("doctor2"),Some(record.clone())).await.status,StatusCode::NOT_FOUND);
+    assert_eq!(app.call("POST","/api/clinic/records",token("patient1"),Some(record.clone())).await.status,StatusCode::FORBIDDEN);
+    assert_eq!(app.call("POST","/api/clinic/records",token("doctor1"),Some(record)).await.status,StatusCode::OK);
+    assert_eq!(app.call("POST","/api/clinic/records",token("nurse1"),Some(json!({"appointment_id":a2.to_string(),"nursing_notes":"test"}))).await.status,StatusCode::NOT_FOUND);
+    assert_eq!(app.call("POST","/api/clinic/records",token("nurse1"),Some(json!({"appointment_id":a1.to_string(),"nursing_notes":"Synthetic notes","diagnosis":"ignored"}))).await.status,StatusCode::OK);
+    let rows=app.call("GET","/api/clinic/records",token("doctor1"),None).await.body;
+    assert_eq!(rows[0]["diagnosis"],"Synthetic test entry");
+    assert_eq!(rows[0]["nursing_notes"],"Synthetic notes");
+    let medical=rows[0]["id"].as_i64().unwrap().to_string();
+    assert_eq!(app.call("POST","/api/clinic/prescriptions",token("doctor2"),Some(json!({"medical_record_id":medical}))).await.status,StatusCode::NOT_FOUND);
+    assert_eq!(app.call("POST","/api/clinic/prescriptions",token("doctor1"),Some(json!({"medical_record_id":medical}))).await.status,StatusCode::OK);
+    let prescriptions=app.call("GET","/api/clinic/prescriptions",token("doctor1"),None).await.body;
+    let rx=prescriptions[0]["id"].as_i64().unwrap().to_string();
+    let publish=json!({"prescription_id":rx});
+    assert_eq!(app.call("POST","/api/clinic/publish",token("doctor1"),Some(publish.clone())).await.status,StatusCode::NOT_FOUND);
+    let item=json!({"prescription_id":rx,"medication_name":"DEMO ONLY","dosage":"TEST FIELD"});
+    assert_eq!(app.call("POST","/api/clinic/prescription-items",token("doctor1"),Some(item.clone())).await.status,StatusCode::OK);
+    assert_eq!(app.call("GET","/api/clinic/prescriptions",token("patient1"),None).await.body,json!([]));
+    assert_eq!(app.call("POST","/api/clinic/publish",token("doctor1"),Some(publish)).await.status,StatusCode::OK);
+    assert_eq!(app.call("POST","/api/clinic/prescription-items",token("doctor1"),Some(item)).await.status,StatusCode::NOT_FOUND);
+    assert_eq!(app.call("GET","/api/clinic/prescriptions",token("patient1"),None).await.body.as_array().unwrap().len(),1);
+    assert_eq!(app.call("GET","/api/clinic/prescriptions",token("patient2"),None).await.body,json!([]));
+
+    let payment=json!({"appointment_id":a1.to_string(),"amount":"125.50","payment_method":"cash"});
+    assert_eq!(app.call("POST","/api/clinic/payments",token("patient1"),Some(payment.clone())).await.status,StatusCode::FORBIDDEN);
+    assert_eq!(app.call("POST","/api/clinic/payments",token("cashier"),Some(payment)).await.status,StatusCode::OK);
+    let payments=app.call("GET","/api/clinic/payments",token("patient1"),None).await.body;
+    assert_eq!(payments.as_array().unwrap().len(),1);
+    assert_eq!(app.call("GET","/api/clinic/payments",token("patient2"),None).await.body,json!([]));
+    assert_eq!(app.call("GET","/api/clinic/records",token("cashier"),None).await.status,StatusCode::FORBIDDEN);
+}
+
+#[sqlx::test]
+async fn clinic_schema_has_ten_application_tables(db: PgPool) {
+    let count:i64=sqlx::query_scalar("SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name <> '_sqlx_migrations'").fetch_one(&db).await.unwrap();
+    assert_eq!(count,10);
+    let roles:i64=sqlx::query_scalar("SELECT count(*) FROM pg_enum WHERE enumtypid='user_role'::regtype").fetch_one(&db).await.unwrap();
+    assert_eq!(roles,6);
 }

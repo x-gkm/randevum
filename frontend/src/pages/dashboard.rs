@@ -42,7 +42,7 @@ pub fn Dashboard() -> Html {
 		.to_owned();
 	html! {
 		<>
-			<PageHeader title={format!("Hello, {first_name}")} subtitle={Some(AttrValue::from(format::weekday_date(format::today())))}>
+			<PageHeader title={format!("{} dashboard · Hello, {first_name}", session.user.role.label())} subtitle={Some(AttrValue::from(format::weekday_date(format::today())))}>
 				<Link<Route> to={Route::NewPatient} classes="btn">{ "New patient" }</Link<Route>>
 				<Link<Route> to={Route::NewAppointment} classes="btn primary">{ "Book appointment" }</Link<Route>>
 			</PageHeader>

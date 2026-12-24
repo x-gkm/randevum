@@ -173,3 +173,12 @@ textarea { resize: vertical; }
 	.grid-2, .grid-3 { grid-template-columns: 1fr; }
 }
 .loading.full { min-height: 100vh; display: grid; place-items: center; }
+
+/* Extended clinic pages */
+.clinic-shortcut { display: flex; flex-direction: column; gap: .5rem; }
+.clinic-form-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr)); gap: .9rem; margin: 1rem 0; }
+.clinic-table td { overflow-wrap: anywhere; min-width: 90px; max-width: 360px; }
+.clinic-table dl { display: grid; grid-template-columns: auto 1fr; gap: .2rem .6rem; margin: .25rem 0; }
+.clinic-table dt { color: var(--muted); font-size: .8rem; }
+.clinic-table dd { margin: 0; }
+.sidebar nav { overflow-y: auto; min-height: 0; }

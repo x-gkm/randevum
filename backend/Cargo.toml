@@ -18,7 +18,7 @@ rand = "0.9"
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10"
-sqlx = { workspace = true, features = ["postgres", "runtime-tokio", "macros", "migrate", "chrono"] }
+sqlx = { workspace = true, features = ["postgres", "tls-rustls-ring-native-roots", "runtime-tokio", "macros", "migrate", "chrono"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

@@ -4,13 +4,13 @@ use warp::filters::BoxedFilter;
 
 use super::appointments::fetch_list;
 use super::{ApiResult, ok, today};
-use crate::auth::{AuthUser, with_auth};
+use crate::auth::{AuthUser, with_front_desk};
 use crate::state::{AppState, with_state};
 
 pub fn routes(state: AppState) -> BoxedFilter<(ApiResult,)> {
 	warp::path!("api" / "dashboard")
 		.and(warp::get())
-		.and(with_auth(state.clone()))
+		.and(with_front_desk(state.clone()))
 		.and(with_state(state))
 		.then(dashboard)
 		.boxed()
